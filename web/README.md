@@ -30,9 +30,12 @@ Two things are checked rather than assumed in that build. The bundle must contai
 surviving relative import — that check exists because the failure it catches is a
 page that works on the machine that built it and nowhere else. And the built file is
 opened and held to the *same* fingerprint as Node (**2372629348** at seed 2024,
-200 steps — `0x8d6b7364`, the value `test/fingerprint.test.ts` pins), with
-the six view modes compared by the content of the canvas rather than by counting
-lit pixels: 6 distinct, and 15,156 non-black canvas pixels in the Default view. That
+200 steps — `0x8d6b7364`, the value `test/fingerprint.test.ts` pins). That probe is
+a configuration, not the page's default: a load now arrives on a fresh seed, so the
+number is reproduced by typing 2024 into the seed field and pressing New world
+before stepping. The same pass compares the six view modes by the content of the
+canvas rather than by counting lit pixels: 6 distinct, and 15,156 non-black canvas
+pixels in the Default view. That
 pixel count is 1,684 of 57,600 world cells at 3 px each, and it is worth stating its
 composition because on its own it reads as a measurement of the world: 1,603 energy
 cells, 5 poison cells, and one cell per bug — 76 for a population of 77, because two
