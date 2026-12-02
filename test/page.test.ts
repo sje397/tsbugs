@@ -157,3 +157,26 @@ test('the empty prompt is kept true while it is on screen, and only while', () =
   assert.ok(nothingWatched !== null, 'refreshBug should branch on there being no selection');
   assert.match(nothingWatched[1], /refreshEmptyInspector\(\)/, 'and that is where the empty prompt gets refreshed');
 });
+
+test('the seed field holds the seed the first world was built from', () => {
+  // The page opens on a fresh seed per load, so the field is a claim about the
+  // world on screen rather than a constant. Two ways to get that wrong and neither
+  // shows up as a symptom: filling the field AFTER the build leaves the world at
+  // the value the field held a moment earlier (a field naming a seed nothing was
+  // built from, which is the lie this section exists to avoid), and not filling it
+  // at all restores the world every reader was getting.
+  //
+  // Read from the startup block at the end of the module, because that is where
+  // the order lives: a module body runs top to bottom, and the comment there says
+  // so.
+  const start = js.indexOf('// ---------------------------------------------------------------- start');
+  assert.ok(start > 0, 'app.mjs should keep its labelled startup block');
+  const startup = js.slice(start);
+
+  const fills = startup.indexOf("$('seed').value = String(randomSeed())");
+  assert.ok(fills > 0, 'the startup block should fill the seed field from randomSeed()');
+
+  const builds = startup.indexOf('\nbuildWorld();');
+  assert.ok(builds > 0, 'and build the first world');
+  assert.ok(fills < builds, 'the field must be filled before the world is built, or it names a seed the world never used');
+});

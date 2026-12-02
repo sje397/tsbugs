@@ -599,9 +599,11 @@
 
     </div>
 
-    <footer>
-      Port of QtBugs @ fb3e2d4 · <a href="./DIVERGENCES.md">DIVERGENCES.md</a> lists every difference
-    </footer>
+    <!-- The served page is a checkout, so its footer links the divergence record.
+         The single-file build replaces this element WHOLE with the commit it came
+         from -- a relative link is dead in a file meant to be copied elsewhere --
+         and web/build-single.mjs refuses to build a shell without it. -->
+    <footer id="build"><a href="../DIVERGENCES.md">DIVERGENCES.md</a> lists every difference from upstream QtBugs</footer>
   </aside>
 </main>
 

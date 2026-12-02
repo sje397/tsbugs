@@ -14,11 +14,12 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 // The builder is plain ESM beside the page it builds, so it is reached by path
 // rather than compiled into dist/test; the URL is relative to this module's
 // location (dist/test/) at runtime, which is where the two directories differ.
-const { inlineIntoShell, hasRelativeImport, SCRIPT_TAG } = (await import(
+const { inlineIntoShell, hasRelativeImport, stampFooter, SCRIPT_TAG, FOOTER_RE } = (await import(
   new URL('../../web/build-single.mjs', import.meta.url).href
 )) as {
   inlineIntoShell: (a: { shell: string; js: string; revision: string; files: string[] }) => {
@@ -26,15 +27,21 @@ const { inlineIntoShell, hasRelativeImport, SCRIPT_TAG } = (await import(
     banner: string;
   };
   hasRelativeImport: (js: string) => boolean;
+  stampFooter: (shell: string, revision: string) => string;
   SCRIPT_TAG: string;
+  FOOTER_RE: RegExp;
 };
 
 const revision = 'abc1234';
 const files = ['web/app.mjs', 'src/sim/dish.js'];
 
+// What the shipped shell's footer holds: content for the served page, which the
+// build replaces rather than appends to.
+const SHELL_FOOTER = '<footer id="build"><a href="../DIVERGENCES.md">DIVERGENCES.md</a> lists every difference</footer>';
+
 const emit = (over: Partial<{ shell: string; js: string }> = {}) =>
   inlineIntoShell({
-    shell: `<body>${SCRIPT_TAG}<footer>Port of QtBugs @ fb3e2d4.</footer></body>`,
+    shell: `<body>${SCRIPT_TAG}${SHELL_FOOTER}</body>`,
     js: 'const x = 1;\n',
     revision,
     files,
@@ -53,7 +60,10 @@ test('the built page is self-contained and says where it came from', () => {
   // copies elsewhere can still be traced to a commit.
   assert.ok(banner.includes(`"${revision}"`), 'the banner should name the revision');
   assert.ok(html.includes(`window.__tsbugsBuild = `), 'the page should carry its build info');
-  assert.ok(html.includes(`built from ${revision}`), 'the footer should name the revision too');
+  assert.ok(
+    html.includes(`<footer id="build">Single file, built from ${revision}.</footer>`),
+    'the footer should name the revision too',
+  );
 
   // The banner is the *first* thing in the module, so the revision is set before
   // any simulation code runs.
@@ -71,6 +81,69 @@ test('a shell that no longer loads the app as a module is refused, not built', (
     () => emit({ shell: '<body><script src="./app.mjs"></script></body>' }),
     /no longer loads web\/app\.mjs as a module script/,
   );
+});
+
+test('a shell with no footer to stamp is refused, not silently built', () => {
+  // `String.replace` with no match is a no-op, so this failure used to be silent:
+  // the page still carried `window.__tsbugsBuild` and still ran, and only the
+  // visible revision line was missing. Refused for the same reason as the script
+  // tag above — nothing downstream would notice. Both halves of the selector are
+  // exercised: an element with no id, and one with no footer at all.
+  for (const shell of [
+    `<body>${SCRIPT_TAG}<footer>built from something</footer></body>`,
+    `<body>${SCRIPT_TAG}<div id="build"></div></body>`,
+  ]) {
+    assert.throws(() => emit({ shell }), /no longer has a <footer id="build"> to stamp/, shell);
+  }
+});
+
+test('a shell with two footers is refused, because stamping one leaves the other stale', () => {
+  // `String.replace` takes the first match, so the page would carry two revision
+  // lines of which only one is current — and a reader has no way to tell which.
+  assert.throws(
+    () => emit({ shell: `<body>${SCRIPT_TAG}${SHELL_FOOTER}${SHELL_FOOTER}</body>` }),
+    /has 2 <footer id="build"> elements/,
+  );
+});
+
+test('the footer is replaced whole, because its served-page content cannot travel', () => {
+  // The link resolves against a checkout of this repository. A single file is
+  // opened from a desktop with no repository next to it, so keeping the element's
+  // content and appending a revision line would ship a dead relative link.
+  const { html } = emit();
+  assert.ok(!html.includes('DIVERGENCES.md'), 'the served page\'s link should not survive the build');
+  assert.ok(
+    html.includes(`<footer id="build">Single file, built from ${revision}.</footer>`),
+    'the footer should hold the revision line and nothing else',
+  );
+  assert.equal(html.match(/<footer id="build">/g)?.length, 1, 'exactly one footer should remain');
+});
+
+test('a revision holding $ is emitted literally, not read as a replacement pattern', () => {
+  // $& in a replacement string means "the whole match", so a revision like this
+  // would otherwise print the footer element inside its own revision line. The
+  // revision comes from `git rev-parse --short` today, which cannot contain one;
+  // this exists because the fix is a function replacement, and a comment claiming
+  // that is worth nothing unless something runs it.
+  const html = stampFooter(SHELL_FOOTER, 'abc$&def');
+  assert.equal(html, '<footer id="build">Single file, built from abc$&def.</footer>');
+});
+
+test('the shell the page ships still has the footer the builder stamps', () => {
+  // One selector, not two copies of it: the builder's regex and the shipped shell
+  // are read against each other, so reshaping the footer in index.html fails here
+  // rather than at the next deploy, where the only symptom is a missing line.
+  const shipped = readFileSync(new URL('../../web/index.html', import.meta.url), 'utf8');
+  assert.ok(FOOTER_RE.test(shipped), `web/index.html has no element matching ${FOOTER_RE}`);
+  // And the shell is not already stamped: shipping a revision line in the shell
+  // would make the served page claim a commit it was not built from.
+  assert.ok(
+    !/Single file, built from/.test(shipped),
+    'the shell should not ship the built page\'s revision line',
+  );
+  // The served page's link points at the repository root, which is where the file
+  // is; `./DIVERGENCES.md` would resolve inside web/ and 404.
+  assert.ok(shipped.includes('href="../DIVERGENCES.md"'), 'the footer link should resolve from web/');
 });
 
 test('a bundle that still imports a relative path is refused', () => {

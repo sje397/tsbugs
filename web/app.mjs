@@ -47,6 +47,7 @@ import {
   encodeWorldFile, isValidWorldName, listWorlds, loadWorld, saveWorld, storageUsed, textSize,
 } from '../dist/src/ui/worldStore.js';
 import { defaultWorldName, uniqueWorldName } from '../dist/src/ui/worldName.js';
+import { randomSeed } from '../dist/src/ui/seed.js';
 import { describeAway, planCatchUp } from '../dist/src/ui/away.js';
 import { blitViewCol } from '../dist/src/ui/blit.js';
 import {
@@ -2989,6 +2990,12 @@ for (const button of document.querySelectorAll('#chartTabs button')) {
 // A module body runs top to bottom, so "start" belongs at the bottom.
 renderPresets();
 $('speedVal').textContent = $('speed').value;
+// A fresh seed per load, written into the field BEFORE the world is built, because
+// the form is the record of which world is on screen: a field left holding a
+// constant while the world came from elsewhere is exactly the "form says something
+// it did not build" defect this section exists to avoid. It also means a world
+// worth keeping can be read off the panel, noted, and typed back in.
+$('seed').value = String(randomSeed());
 buildWorld();
 refreshSaved();
 

@@ -29,7 +29,40 @@ export const ENTRY = 'web/app.mjs';
 export const SHELL = 'web/index.html';
 export const OUT = 'dist/tsbugs.html';
 export const SCRIPT_TAG = '<script type="module" src="./app.mjs"></script>';
-const FOOTER_ANCHOR = 'Port of QtBugs @ fb3e2d4.';
+/**
+ * The footer element the built page's revision line replaces.
+ *
+ * The shell's footer holds what the *served* page wants there — a link to the
+ * divergence record, which resolves because the served page is a checkout. The
+ * single-file build has to replace the element whole rather than fill it: a
+ * relative link is dead in a file someone copies to a desktop, and that is the
+ * file's entire purpose. Matched as an element, not as a placeholder string, so
+ * reshaping the footer's content does not silently break the stamp.
+ */
+export const FOOTER_RE = /<footer id="build">[\s\S]*?<\/footer>/;
+
+/**
+ * Put the revision line in the shell's footer.
+ *
+ * Two refusals, both because `String.replace` on no match is a silent no-op: the
+ * page would still run, still carry `window.__tsbugsBuild`, and only the visible
+ * provenance line would be missing — the kind of failure nothing downstream
+ * reports. Two footers is refused for the mirror reason: replacing the first
+ * leaves a second one, in a file whose reader cannot tell which is current.
+ */
+export function stampFooter(shell, revision) {
+  const found = shell.match(new RegExp(FOOTER_RE.source, 'g')) ?? [];
+  if (found.length === 0) {
+    throw new Error(`${SHELL} no longer has a <footer id="build"> to stamp — update this builder`);
+  }
+  if (found.length > 1) {
+    throw new Error(`${SHELL} has ${found.length} <footer id="build"> elements; stamping one would leave the others stale`);
+  }
+  const line = `<footer id="build">Single file, built from ${revision}.</footer>`;
+  // A function replacement, so a `$` in the revision can never be read as a
+  // capture-group reference.
+  return shell.replace(FOOTER_RE, () => line);
+}
 
 /**
  * Does this bundle still need a file next to it?
@@ -74,12 +107,15 @@ export function inlineIntoShell({ shell, js, revision, files }) {
     `window.__tsbugsBuild = ${JSON.stringify({ revision, modules: files.length, files })};`,
   ].join('\n');
 
-  return {
-    html: shell
-      .replace(SCRIPT_TAG, `<script type="module">\n${banner}\n${js}</script>`)
-      .replace(FOOTER_ANCHOR, `${FOOTER_ANCHOR} Single file, built from ${revision}.`),
-    banner,
-  };
+  // Footer first, so the count it checks sees the shell's own markup rather than
+  // the bundle: a footer-shaped string inside the simulation code is content, not
+  // a second footer, and must not be able to make this refuse.
+  const html = stampFooter(shell, revision).replace(
+    SCRIPT_TAG,
+    `<script type="module">\n${banner}\n${js}</script>`,
+  );
+
+  return { html, banner };
 }
 
 /** The commit this file was built from — suffixed when the tree has uncommitted
