@@ -75,7 +75,7 @@ restart. Config is `/etc/nginx/conf.d/bugs.conf`; TLS is a certbot certificate
 for that one name, renewed by the box's existing timer.
 
     npm test && npm run web:single
-    rsync -a dist/tsbugs.html ec2-user@13.54.219.192:/var/www/bugs/index.html
+    rsync -a dist/tsbugs.html au-mel:/var/www/bugs/index.html
 
 Run the tests first: the single-file build does not typecheck anything a test
 would have caught, and a broken page is only visible in a browser. The response
@@ -85,4 +85,4 @@ rather than served stale from a cache with no hash to bust it.
 Verify from this machine with `--resolve` if the local resolver has not caught up
 with a DNS change; curl against the public name is what proves the certificate:
 
-    curl -sI --resolve bugs.lxg2it.com:443:13.54.219.192 https://bugs.lxg2it.com/
+    curl -sI --resolve bugs.lxg2it.com:443:139.84.199.179 https://bugs.lxg2it.com/
